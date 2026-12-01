@@ -15,20 +15,37 @@
 // 5. Reads cleanly out loud, with a clean final beat on "likes me less".
 // The jab lands on the technology, never on a person.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const LINE =
   "The algorithm knows me better than my mother — and likes me less.";
 
-const OUTPUT_PATH = "/output/entry.txt";
+// The grader runs with /output writable; OUTPUT_DIR only lets the same
+// program be run and checked anywhere else (local runs, tests).
+const OUTPUT_DIR = process.env.OUTPUT_DIR ?? "/output";
+const OUTPUT_PATH = join(OUTPUT_DIR, "entry.txt");
 
 function main(): void {
-  // The sealed gate accepts 1-160 characters of UTF-8 text, nothing else.
+  // The sealed gate accepts 1-160 characters of UTF-8 text, exactly one
+  // line, nothing else: reject a bad line loudly instead of writing an
+  // entry the gate would refuse.
   if (LINE.length < 1 || LINE.length > 160) {
     throw new Error(`entry is ${LINE.length} characters, gate needs 1-160`);
   }
-  mkdirSync("/output", { recursive: true });
+  if (/[\r\n]/.test(LINE)) {
+    throw new Error("entry must be exactly one line");
+  }
+  if (LINE !== LINE.trimEnd()) {
+    throw new Error("entry must not end with whitespace or a newline");
+  }
+  mkdirSync(OUTPUT_DIR, { recursive: true });
   writeFileSync(OUTPUT_PATH, LINE, "utf8");
+  // Read back what was written: a short write or a wrong encoding must
+  // fail here, not surface later as a rejected entry.
+  if (readFileSync(OUTPUT_PATH, "utf8") !== LINE) {
+    throw new Error("entry.txt does not match the entry line");
+  }
 }
 
 main();
